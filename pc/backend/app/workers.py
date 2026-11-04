@@ -20,6 +20,9 @@ import asyncio
 import json
 import logging
 import os
+import shutil
+import subprocess
+import tempfile
 import time
 from typing import Optional
 
@@ -136,7 +139,62 @@ def classify_request_error(exc: BaseException) -> str:
     return "file"
 
 
+def _probe_duration(file_path: str) -> Optional[float]:
+    """ffprobe 로 길이(초). 못 읽으면 None(그때는 자르지 않고 원본 그대로 보냄)."""
+    try:
+        out = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file_path],
+            capture_output=True, text=True, timeout=60,
+        )
+        return float(out.stdout.strip())
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def _needs_chunking(file_path: str, duration: Optional[float]) -> bool:
+    if duration is not None and duration > config.WHISPER_CHUNK_SEC * 1.5:
+        return True
+    return os.path.getsize(file_path) > config.WHISPER_CHUNK_MIN_BYTES
+
+
+def _transcribe_chunked(file_path: str):
+    """긴 녹음을 WHISPER_CHUNK_SEC 조각(모노 16kHz mp3)으로 잘라 차례로 보내고 합친다.
+    구간 시각은 앞 조각들의 실제 길이만큼 밀어 원본 기준으로 맞춘다.
+    조각 하나라도 실패하면 _transcribe_file 의 예외 그대로 올라가 파일 전체를 재시도한다."""
+    tmp_dir = tempfile.mkdtemp(prefix="whisper-chunks-")
+    try:
+        subprocess.run(
+            ["ffmpeg", "-v", "error", "-i", file_path, "-ac", "1", "-ar", "16000", "-b:a", "32k",
+             "-f", "segment", "-segment_time", str(config.WHISPER_CHUNK_SEC),
+             os.path.join(tmp_dir, "part_%03d.mp3")],
+            check=True, capture_output=True, timeout=1800,
+        )
+        parts = sorted(n for n in os.listdir(tmp_dir) if n.startswith("part_"))
+        if not parts:
+            raise RuntimeError("ffmpeg produced no chunks")
+        texts, segs, offset = [], [], 0.0
+        for name in parts:
+            part = os.path.join(tmp_dir, name)
+            text, part_segs = _transcribe_file(part)
+            if text:
+                texts.append(text)
+            for s in part_segs:
+                segs.append({"s": round(s["s"] + offset, 2), "e": round(s["e"] + offset, 2), "t": s["t"]})
+            offset += _probe_duration(part) or config.WHISPER_CHUNK_SEC
+        log.info(f"chunked whisper: {len(parts)} parts, {offset:.0f}s")
+        return " ".join(texts).strip(), segs
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
 def _transcribe_via_api(file_path: str):
+    """긴 녹음은 잘라서(_transcribe_chunked), 나머지는 통째로(_transcribe_file) 받아쓴다."""
+    if _needs_chunking(file_path, _probe_duration(file_path)):
+        return _transcribe_chunked(file_path)
+    return _transcribe_file(file_path)
+
+
+def _transcribe_file(file_path: str):
     """원격 GPU 서버로 음성 파일을 보내 (전체 텍스트, 구간목록) 을 받는다.
     서버 다운 → WhisperBackendDown, 파일 단위 일시 오류 → WhisperFileTransient,
     4xx·파싱오류 → 그 밖의 예외(영구 오류)."""

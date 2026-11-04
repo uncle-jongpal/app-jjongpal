@@ -59,6 +59,10 @@ WHISPER_BACKEND_BACKOFF_SEC = int(os.environ.get("WHISPER_BACKEND_BACKOFF_SEC", 
 WHISPER_MAX_TRANSIENT_ATTEMPTS = int(os.environ.get("WHISPER_MAX_TRANSIENT_ATTEMPTS", "3"))
 # 일시 오류 난 파일을 다시 집기 전 최소 대기(초). 서버가 잠깐 아플 때 몇 초 만에 시도를 다 써버리지 않게.
 WHISPER_RETRY_DELAY_SEC = int(os.environ.get("WHISPER_RETRY_DELAY_SEC", "300"))
+# 2026-11-05: 긴 녹음(82분·80MB 가 413·시간초과로 실패)은 이 길이(초)로 잘라 모노 16kHz 로 줄여 조각마다 보낸다.
+# 녹음 길이가 WHISPER_CHUNK_SEC 의 1.5배를 넘거나 파일이 WHISPER_CHUNK_MIN_BYTES 를 넘을 때만 자름(짧은 통화는 그대로).
+WHISPER_CHUNK_SEC = int(os.environ.get("WHISPER_CHUNK_SEC", "600"))
+WHISPER_CHUNK_MIN_BYTES = int(os.environ.get("WHISPER_CHUNK_MIN_BYTES", str(40 * 1024 * 1024)))
 
 # ===== FCM 푸시 워커 =====
 # 워커가 켜질 때만 필요. 꺼져 있으면 없어도 앱은 뜬다(지연 검증).
