@@ -163,13 +163,25 @@ class CallUploadWorker @AssistedInject constructor(
 
             // 안정된 사본을 떠서 업로드 — 업로드 도중 원본이 바뀌어도 선언 크기와 전송 크기가 어긋나지 않음.
             // 사본 이름에 작업 id 를 붙여, 혹시 다른 업로드 작업과 겹쳐도 서로의 사본을 덮어쓰거나 지우지 않게.
-            val snapshot = File(applicationContext.cacheDir, "callup_${event.id}_${id}.m4a")
+            var snapshot = File(applicationContext.cacheDir, "callup_${event.id}_${id}.m4a")
             var sentBytes = 0L
             var totalBytes = 0L
             try {
                 uploadIndex++
                 notifier.preparing(file.name)
-                file.copyTo(snapshot, overwrite = true)
+                // 100MB 한도를 넘는 큰 녹음은 원본을 읽어 모노·낮은 비트레이트 사본을 만들어 올린다(줄이기 실패면 원본 사본)
+                val small = if (file.length() > UPLOAD_SHRINK_OVER_BYTES) {
+                    val out = File(applicationContext.cacheDir, "callup_${event.id}_${id}_small.m4a")
+                    val good = AudioShrinker.shrink(file, out) &&
+                        out.length() in 1 until UPLOAD_SHRINK_OVER_BYTES && isFinalizedMp4(out)
+                    if (!good) out.delete()
+                    out.takeIf { good }
+                } else null
+                if (small != null) {
+                    snapshot = small
+                } else {
+                    file.copyTo(snapshot, overwrite = true)
+                }
                 totalBytes = snapshot.length()
                 val totalMb = totalBytes / 1048576.0
                 val body = ProgressRequestBody(snapshot, "audio/m4a".toMediaTypeOrNull()) { sent, total ->
