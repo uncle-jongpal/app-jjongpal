@@ -52,6 +52,8 @@ WHISPER_LANGUAGE = os.environ.get("WHISPER_LANGUAGE", "ko")
 WHISPER_POLL_INTERVAL_SEC = int(os.environ.get("WHISPER_POLL_INTERVAL_SEC", "5"))
 WHISPER_BATCH_SIZE = int(os.environ.get("WHISPER_BATCH_SIZE", "3"))
 WHISPER_BACKEND_URL = os.environ.get("WHISPER_BACKEND_URL", "").strip().rstrip("/")
+# 2026-11-09: 기본 서버(운영 GPU)가 안 닿을 때만 쓰는 예비 서버(작업PC GPU). 비우면 예비 없음.
+WHISPER_FALLBACK_URL = os.environ.get("WHISPER_FALLBACK_URL", "").strip().rstrip("/")
 WHISPER_TIMEOUT_SEC = int(os.environ.get("WHISPER_TIMEOUT_SEC", "1200"))  # 2026-10-13 600→1200: GPU 다른 작업과 겹칠 때 여유
 WHISPER_BACKEND_BACKOFF_SEC = int(os.environ.get("WHISPER_BACKEND_BACKOFF_SEC", "15"))
 # 파일 단위 일시 오류(응답 시간초과·500 등)를 몇 번까지 재시도할지. 넘으면 FAILED 확정.
