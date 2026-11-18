@@ -8,7 +8,7 @@
 #   fcm-pusher      : 새 요약 / 새 할 일 시 파이어베이스 푸시 (트리거만, 본문 X)
 #   nginx           : 외부 입구 라우팅
 #
-# 디비: 별도 디비 서버 (weplay-db-server, PostgreSQL 17 + pgvector) 의 jjongpal_prd 데이터베이스 사용.
+# 디비: 별도 디비 서버 (PostgreSQL 17 + pgvector) 의 jjongpal_prd 데이터베이스 사용.
 #       도커 컴포즈 안에 postgres 컨테이너 X.
 #
 # 에이전트 워커 (Claude Code 헤드리스 호출) 는 호스트 systemd. docker compose 밖.

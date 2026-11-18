@@ -62,3 +62,7 @@ pc/.env.*.prd
 
 # 빌드한 설치파일 보관(저장소 제외)
 /releases/
+
+# 운영 배포 기록·APK 보관(저장소 제외, 2026-11-18)
+/DEPLOYED
+pc/nginx/static/

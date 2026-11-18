@@ -21,8 +21,11 @@ services:
       - /home/agent/work/prd/app-jjongpal/pc/nginx/static:/static:ro
       - /home/agent/work/prd/app-jjongpal/pc/fcm-pusher/service-account.json:/secrets/service-account.json:ro
     extra_hosts:
-      - "db-device.taile93df1.ts.net:100.96.163.70"
+      - "${DB_TS_HOST:?pc/.env 에 DB_TS_HOST}:${DB_TS_IP:?pc/.env 에 DB_TS_IP}"   # 실제 값은 pc/.env (git 제외)
     restart: unless-stopped
+    logging:   # 로그 크기 제한(2026-10-19, 장부 #80)
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
   watchdog:
     build: ./watchdog
     image: app-jjongpal-v1-watchdog:${GIT_SHA:-a809f1d}
@@ -36,5 +39,8 @@ services:
       - /home/agent/work/prd/app-jjongpal/pc/fcm-pusher/service-account.json:/secrets/service-account.json:ro
       - /home/agent/work/prd/app-jjongpal/pc/watchdog-state:/data
     extra_hosts:
-      - "db-device.taile93df1.ts.net:100.96.163.70"
+      - "${DB_TS_HOST:?pc/.env 에 DB_TS_HOST}:${DB_TS_IP:?pc/.env 에 DB_TS_IP}"   # 실제 값은 pc/.env (git 제외)
     restart: unless-stopped
+    logging:   # 로그 크기 제한(2026-10-19, 장부 #80)
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }

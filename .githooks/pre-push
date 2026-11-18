@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# 올라갈 커밋 전부(기준 커밋 포함)를 검사
+z=0000000000000000000000000000000000000000
+while read lref lsha rref rsha; do
+  [ "$lsha" = "$z" ] && continue
+  if [ "$rsha" = "$z" ]; then range=$(git rev-list "$lsha" --not --remotes | tail -1); [ -z "$range" ] && continue; base="$range^"; git rev-parse -q --verify "$base" >/dev/null || base=$(git hash-object -t tree /dev/null); else base=$rsha; fi
+  git log -p -U0 --no-color "$base..$lsha" | "$(git rev-parse --show-toplevel)/.githooks/scan-secrets.sh" || exit 1
+done

@@ -20,6 +20,9 @@ import asyncio
 import json
 import logging
 import os
+import shutil
+import subprocess
+import tempfile
 import time
 from typing import Optional
 
@@ -136,14 +139,111 @@ def classify_request_error(exc: BaseException) -> str:
     return "file"
 
 
+def _probe_duration(file_path: str) -> Optional[float]:
+    """ffprobe 로 길이(초). 못 읽으면 None(그때는 자르지 않고 원본 그대로 보냄)."""
+    try:
+        out = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file_path],
+            capture_output=True, text=True, timeout=60,
+        )
+        return float(out.stdout.strip())
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def _needs_chunking(file_path: str, duration: Optional[float]) -> bool:
+    if duration is not None and duration > config.WHISPER_CHUNK_SEC * 1.5:
+        return True
+    return os.path.getsize(file_path) > config.WHISPER_CHUNK_MIN_BYTES
+
+
+def _transcribe_chunked(file_path: str):
+    """긴 녹음을 WHISPER_CHUNK_SEC 조각(모노 16kHz mp3)으로 잘라 차례로 보내고 합친다.
+    구간 시각은 앞 조각들의 실제 길이만큼 밀어 원본 기준으로 맞춘다.
+    조각 하나라도 실패하면 _transcribe_file 의 예외 그대로 올라가 파일 전체를 재시도한다.
+    2026-11-09: 조각과 조각별 결과를 녹음 옆 폴더에 남겨, 재시도 때는 끝난 조각을 건너뛴다
+    (11-05 82분 녹음이 시간초과마다 1번 조각부터 다시 돌던 문제). 다 끝나면 폴더를 지운다."""
+    work_dir = _chunk_dir(file_path)
+    os.makedirs(work_dir, exist_ok=True)
+    if not any(n.startswith("part_") and n.endswith(".mp3") for n in os.listdir(work_dir)):
+        # 자르다 끊긴 반쪽 조각이 남지 않게 임시 폴더에 자른 뒤 옮긴다
+        cut_dir = tempfile.mkdtemp(prefix=".cut-", dir=work_dir)
+        subprocess.run(
+            ["ffmpeg", "-v", "error", "-i", file_path, "-ac", "1", "-ar", "16000", "-b:a", "32k",
+             "-f", "segment", "-segment_time", str(config.WHISPER_CHUNK_SEC),
+             os.path.join(cut_dir, "part_%03d.mp3")],
+            check=True, capture_output=True, timeout=1800,
+        )
+        for n in os.listdir(cut_dir):
+            os.replace(os.path.join(cut_dir, n), os.path.join(work_dir, n))
+        shutil.rmtree(cut_dir, ignore_errors=True)
+    parts = sorted(n for n in os.listdir(work_dir) if n.startswith("part_") and n.endswith(".mp3"))
+    if not parts:
+        raise RuntimeError("ffmpeg produced no chunks")
+    texts, segs, offset = [], [], 0.0
+    reused = 0
+    for name in parts:
+        part = os.path.join(work_dir, name)
+        done_path = part[:-4] + ".json"
+        if os.path.exists(done_path):
+            with open(done_path, encoding="utf-8") as f:
+                done = json.load(f)
+            text, part_segs = done["text"], done["segs"]
+            reused += 1
+        else:
+            text, part_segs = _transcribe_file(part)
+            tmp_done = done_path + ".tmp"
+            with open(tmp_done, "w", encoding="utf-8") as f:
+                json.dump({"text": text, "segs": part_segs}, f, ensure_ascii=False)
+            os.replace(tmp_done, done_path)
+            log.info(f"chunk {name} done ({parts.index(name) + 1}/{len(parts)})")
+        if text:
+            texts.append(text)
+        for s in part_segs:
+            segs.append({"s": round(s["s"] + offset, 2), "e": round(s["e"] + offset, 2), "t": s["t"]})
+        offset += _probe_duration(part) or config.WHISPER_CHUNK_SEC
+    log.info(f"chunked whisper: {len(parts)} parts ({reused} reused), {offset:.0f}s")
+    shutil.rmtree(work_dir, ignore_errors=True)
+    return " ".join(texts).strip(), segs
+
+
+def _chunk_dir(file_path: str) -> str:
+    """조각 진척 폴더: 녹음과 같은 폴더의 숨김 폴더(.<파일이름>.chunks)."""
+    d, base = os.path.split(file_path)
+    return os.path.join(d, f".{base}.chunks")
+
+
 def _transcribe_via_api(file_path: str):
+    """긴 녹음은 잘라서(_transcribe_chunked), 나머지는 통째로(_transcribe_file) 받아쓴다."""
+    if _needs_chunking(file_path, _probe_duration(file_path)):
+        return _transcribe_chunked(file_path)
+    return _transcribe_file(file_path)
+
+
+def _transcribe_file(file_path: str):
+    """기본 서버(운영 GPU)로 보내고, 기본 서버가 안 닿으면(WhisperBackendDown) 예비 서버(작업PC)로 보낸다.
+    둘 다 안 닿으면 마지막 WhisperBackendDown 을 그대로 올린다(횟수 안 세고 백오프)."""
+    urls = [config.WHISPER_BACKEND_URL] + ([config.WHISPER_FALLBACK_URL] if config.WHISPER_FALLBACK_URL else [])
+    last_down = None
+    for i, url in enumerate(urls):
+        try:
+            result = _transcribe_file_at(url, file_path)
+            if i > 0:
+                log.warning(f"기본 받아쓰기 서버 다운 — 예비 서버 {url} 로 처리: {os.path.basename(file_path)}")
+            return result
+        except WhisperBackendDown as e:
+            last_down = e
+    raise last_down
+
+
+def _transcribe_file_at(base_url: str, file_path: str):
     """원격 GPU 서버로 음성 파일을 보내 (전체 텍스트, 구간목록) 을 받는다.
     서버 다운 → WhisperBackendDown, 파일 단위 일시 오류 → WhisperFileTransient,
     4xx·파싱오류 → 그 밖의 예외(영구 오류)."""
     try:
         with open(file_path, "rb") as f:
             resp = requests.post(
-                f"{config.WHISPER_BACKEND_URL}/transcribe",
+                f"{base_url}/transcribe",
                 files={"file": (os.path.basename(file_path), f, "application/octet-stream")},
                 data={"language": config.WHISPER_LANGUAGE},
                 timeout=config.WHISPER_TIMEOUT_SEC,

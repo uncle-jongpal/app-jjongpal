@@ -52,6 +52,8 @@ WHISPER_LANGUAGE = os.environ.get("WHISPER_LANGUAGE", "ko")
 WHISPER_POLL_INTERVAL_SEC = int(os.environ.get("WHISPER_POLL_INTERVAL_SEC", "5"))
 WHISPER_BATCH_SIZE = int(os.environ.get("WHISPER_BATCH_SIZE", "3"))
 WHISPER_BACKEND_URL = os.environ.get("WHISPER_BACKEND_URL", "").strip().rstrip("/")
+# 2026-11-09: 기본 서버(운영 GPU)가 안 닿을 때만 쓰는 예비 서버(작업PC GPU). 비우면 예비 없음.
+WHISPER_FALLBACK_URL = os.environ.get("WHISPER_FALLBACK_URL", "").strip().rstrip("/")
 WHISPER_TIMEOUT_SEC = int(os.environ.get("WHISPER_TIMEOUT_SEC", "1200"))  # 2026-10-13 600→1200: GPU 다른 작업과 겹칠 때 여유
 WHISPER_BACKEND_BACKOFF_SEC = int(os.environ.get("WHISPER_BACKEND_BACKOFF_SEC", "15"))
 # 파일 단위 일시 오류(응답 시간초과·500 등)를 몇 번까지 재시도할지. 넘으면 FAILED 확정.
@@ -59,6 +61,10 @@ WHISPER_BACKEND_BACKOFF_SEC = int(os.environ.get("WHISPER_BACKEND_BACKOFF_SEC", 
 WHISPER_MAX_TRANSIENT_ATTEMPTS = int(os.environ.get("WHISPER_MAX_TRANSIENT_ATTEMPTS", "3"))
 # 일시 오류 난 파일을 다시 집기 전 최소 대기(초). 서버가 잠깐 아플 때 몇 초 만에 시도를 다 써버리지 않게.
 WHISPER_RETRY_DELAY_SEC = int(os.environ.get("WHISPER_RETRY_DELAY_SEC", "300"))
+# 2026-11-05: 긴 녹음(82분·80MB 가 413·시간초과로 실패)은 이 길이(초)로 잘라 모노 16kHz 로 줄여 조각마다 보낸다.
+# 녹음 길이가 WHISPER_CHUNK_SEC 의 1.5배를 넘거나 파일이 WHISPER_CHUNK_MIN_BYTES 를 넘을 때만 자름(짧은 통화는 그대로).
+WHISPER_CHUNK_SEC = int(os.environ.get("WHISPER_CHUNK_SEC", "600"))
+WHISPER_CHUNK_MIN_BYTES = int(os.environ.get("WHISPER_CHUNK_MIN_BYTES", str(40 * 1024 * 1024)))
 
 # ===== FCM 푸시 워커 =====
 # 워커가 켜질 때만 필요. 꺼져 있으면 없어도 앱은 뜬다(지연 검증).
