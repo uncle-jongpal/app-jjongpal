@@ -5,7 +5,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-HOST=${PRD_HOST:-agent@192.168.0.3}
+# 운영 서버 주소는 git 밖에(공개 저장소, 2026-11-18): ~/.config/jjongpal/publish.env 에 PRD_HOST=사용자@주소
+[ -f ~/.config/jjongpal/publish.env ] && . ~/.config/jjongpal/publish.env
+HOST=${PRD_HOST:?PRD_HOST 가 없어요. ~/.config/jjongpal/publish.env 에 PRD_HOST=사용자@운영서버 를 적어 주세요}
 STATIC=/home/agent/work/prd/app-jjongpal/pc/nginx/static
 APK=app/build/outputs/apk/debug/app-debug.apk
 NOTES=${1:-}
