@@ -34,7 +34,7 @@ LANGUAGE = os.environ.get("WHISPER_LANGUAGE", "ko")
 POLL_INTERVAL_SEC = int(os.environ.get("WHISPER_POLL_INTERVAL_SEC", "5"))
 BATCH_SIZE = int(os.environ.get("WHISPER_BATCH_SIZE", "3"))
 
-# 원격 GPU 받아쓰기 서버. 예: http://192.168.0.8:20410 (전달 전용이라 필수)
+# 원격 GPU 받아쓰기 서버. 예: http://<gpu-host>:20410 (전달 전용이라 필수)
 WHISPER_BACKEND_URL = os.environ.get("WHISPER_BACKEND_URL", "").strip().rstrip("/")
 WHISPER_TIMEOUT_SEC = int(os.environ.get("WHISPER_TIMEOUT_SEC", "600"))
 # 원격 서버가 안 닿을 때 대기열에 두고 재시도하기 전 대기 시간

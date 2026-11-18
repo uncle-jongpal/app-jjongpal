@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+git diff --cached -U0 --no-color | "$(git rev-parse --show-toplevel)/.githooks/scan-secrets.sh"
