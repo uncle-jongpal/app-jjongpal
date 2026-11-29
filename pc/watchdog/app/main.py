@@ -27,7 +27,12 @@ async def _amain() -> None:
     log = logging.getLogger("watchdog")
 
     db = Database(cfg.database_url)
-    await db.connect()
+    # 시작 때 DB 가 끊겨 있어도 죽지 않는다(예전엔 여기서 죽어 재시작만 반복, 알림 없음).
+    # 못 붙으면 스케줄러가 점검마다 다시 붙이고, 길어지면 「DB 연결 끊김」 알림을 낸다.
+    try:
+        await db.connect()
+    except Exception as e:
+        log.warning("시작 시 DB 연결 실패, 점검 때 다시 시도: %s: %s", type(e).__name__, e)
     state = State(cfg.state_file)
     alerter = Alerter(db, cfg)
     ctx = Context(cfg=cfg, db=db, alerter=alerter, state=state)

@@ -81,14 +81,16 @@ class LoginExpiryCheck(Check):
 
         ok, err = await self._check_auth(ctx)
         ctx.state.set("auth_ok", ok)  # 일일요약이 읽음
+        if not ok:
+            log.warning("인증 점검 실패: %s", err)
 
         res.states["auth_dead"] = StateCondition(
             active=not ok,
             title="요약 서비스 인증 만료",
+            # 오류 원문은 알림에 넣지 않고 로그에만 (2026-11-29)
             lines=[
                 "요약 요청이 모두 실패합니다.",
-                f"오류: `{err}`",
-                "조치: 운영서버 재로그인 필요 (`CLAUDE_CONFIG_DIR=/home/agent/.claude-jjongpal claude`)",
+                "조치: 운영 서버에서 요약 워커 재로그인 필요.",
             ],
             level="crit",
         )
