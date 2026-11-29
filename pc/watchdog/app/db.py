@@ -22,6 +22,7 @@ class Database:
             self._pool = await asyncpg.create_pool(
                 self._dsn, min_size=1, max_size=3,
                 command_timeout=30, max_inactive_connection_lifetime=300,
+                timeout=10,  # 연결 맺기 시간 제한(기본 60초) → 끊긴 동안 점검 한 번이 오래 안 붙잡히게
             )
 
     async def close(self) -> None:

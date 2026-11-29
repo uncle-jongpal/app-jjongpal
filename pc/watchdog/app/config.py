@@ -46,6 +46,15 @@ class Config:
     auth_interval_sec: int         # canary AUTH_CHECK_MIN=60분
     tick_sec: int                  # 스케줄러 틱(얼마나 자주 due 를 검사)
 
+    # ── DB 연결 끊김 알림 기준 (2026-11-29: 인터넷 교체 때 30초 끊김 한 번에 오류 원문 알림이 감) ──
+    # 연속 conn_alert_min_fails 번 실패 + 처음 실패부터 conn_alert_after_sec 초 이상일 때만 알림
+    conn_alert_min_fails: int
+    conn_alert_after_sec: int
+    # 발송 실패한 알림을 다시 보내 주는 최대 보관 시간(초)
+    pending_max_age_sec: int
+    # 일일요약이 실패하면 몇 초 뒤 다시 시도할지
+    digest_retry_sec: int
+
     # ── 일일 요약 시각 "HH:MM" (cron 원본: 0 9 * * *) ──
     digest_time: str
 
@@ -82,6 +91,10 @@ def load() -> Config:
         canary_interval_sec=_int("WATCHDOG_CANARY_INTERVAL_SEC", 900),
         auth_interval_sec=_int("WATCHDOG_AUTH_INTERVAL_SEC", 3600),
         tick_sec=_int("WATCHDOG_TICK_SEC", 15),
+        conn_alert_min_fails=_int("WATCHDOG_CONN_ALERT_MIN_FAILS", 3),
+        conn_alert_after_sec=_int("WATCHDOG_CONN_ALERT_AFTER_SEC", 600),
+        pending_max_age_sec=_int("WATCHDOG_PENDING_MAX_AGE_SEC", 3600),
+        digest_retry_sec=_int("WATCHDOG_DIGEST_RETRY_SEC", 300),
         digest_time=_str("WATCHDOG_DIGEST_TIME", "09:00"),
         summary_stall_h=_int("WATCHDOG_SUMMARY_STALL_H", 3),
         transcribe_stall_h=_int("WATCHDOG_TRANSCRIBE_STALL_H", 1),
